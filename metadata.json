@@ -1,0 +1,6 @@
+{
+  "name": "InkTrace",
+  "description": "Professional tattoo stencil studio with AI conversion, 3-level graywash shading, pressure-sensitive retouching, cylindrical warping, true-size calibrated printing, and Tattoo Mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

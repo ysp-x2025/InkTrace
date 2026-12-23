@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Studio preferences, active plan tier, printer calibration, and retention policy for an authenticated artist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the studio owner." },
+        "displayName": { "type": "string", "description": "Display name shown in account view." },
+        "planTier": { "type": "string", "enum": ["free", "hobby", "pro", "studio"] },
+        "units": { "type": "string", "enum": ["cm", "in"] },
+        "retentionDays": { "type": "integer", "description": "Auto-delete window for source uploads (30-365)." },
+        "calibrationFactor": { "type": "number", "description": "100mm / measured_mm printer scale factor." },
+        "lastCalibratedAtMs": { "type": "integer", "description": "Epoch ms of last physical calibration." },
+        "stylusSmoothing": { "type": "integer", "description": "Default EMA stroke smoothing (0-100)." },
+        "onboardingDone": { "type": "boolean", "description": "Whether onboarding slides were completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "planTier", "units", "retentionDays", "calibrationFactor", "lastCalibratedAtMs", "stylusSmoothing", "onboardingDone", "createdAt", "updatedAt"]
+    },
+    "StencilRecord": {
+      "title": "StencilRecord",
+      "description": "Saved tattoo stencil metadata synced across devices while raster files remain cached locally for offline use.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "style": { "type": "string", "enum": ["outline", "standard", "hatching"] },
+        "physicalWidthMm": { "type": "number" },
+        "physicalHeightMm": { "type": "number" },
+        "dpi": { "type": "integer" },
+        "lineThickness": { "type": "integer" },
+        "shadingStrength": { "type": "integer" },
+        "hatchDensity": { "type": "integer" },
+        "seed": { "type": "integer" },
+        "modelVersion": { "type": "string" },
+        "warpPreset": { "type": "string", "enum": ["flat", "forearm", "full_arm", "thigh", "custom"] },
+        "warpBend": { "type": "number" },
+        "tags": { "type": "array", "description": "Up to 10 short lowercase tags." },
+        "localFileName": { "type": "string" },
+        "sourceFileName": { "type": "string" },
+        "aiTip": { "type": "string" },
+        "syncVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "style", "physicalWidthMm", "physicalHeightMm", "dpi", "lineThickness", "shadingStrength", "hatchDensity", "seed", "modelVersion", "warpPreset", "warpBend", "tags", "localFileName", "sourceFileName", "syncVersion", "createdAt", "updatedAt"]
+    },
+    "CreditLedgerEntry": {
+      "title": "CreditLedgerEntry",
+      "description": "Immutable append-only credit ledger entry with idempotency key.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["grant", "consume", "refund"] },
+        "amount": { "type": "integer" },
+        "idempotencyKey": { "type": "string" },
+        "reason": { "type": "string" },
+        "jobId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "amount", "idempotencyKey", "reason", "createdAt"]
+    },
+    "ConversionJob": {
+      "title": "ConversionJob",
+      "description": "Tracked stencil conversion job with per-stage timings, seed, and guardrail outcome.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "status": { "type": "string", "enum": ["queued", "processing", "succeeded", "failed", "cancelled"] },
+        "stage": { "type": "string" },
+        "style": { "type": "string", "enum": ["outline", "standard", "hatching"] },
+        "seed": { "type": "integer" },
+        "creditsSpent": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "timingsSummary": { "type": "string" },
+        "modelVersion": { "type": "string" },
+        "edgeIoU": { "type": "number" },
+        "errorCode": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "status", "stage", "style", "seed", "creditsSpent", "durationMs", "timingsSummary", "modelVersion", "createdAt", "updatedAt"]
+    },
+    "PrintLog": {
+      "title": "PrintLog",
+      "description": "Audit record of a calibrated physical print or exact-mm PDF export.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "stencilId": { "type": "string" },
+        "printerType": { "type": "string", "enum": ["inkjet", "pdf", "thermal_58mm", "thermal_80mm"] },
+        "dpi": { "type": "integer" },
+        "pages": { "type": "integer" },
+        "calibratedScaleFactor": { "type": "number" },
+        "inverted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stencilId", "printerType", "dpi", "pages", "calibratedScaleFactor", "inverted", "createdAt"]
+    },
+    "ModerationAppeal": {
+      "title": "ModerationAppeal",
+      "description": "Artist appeal submitted when a reference photo triggers the copyright/IP guardrail.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceLabel": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sourceLabel", "reason", "status", "createdAt"]
+    },
+    "BillingTicket": {
+      "title": "BillingTicket",
+      "description": "Self-serve 30-day money-back request ticket.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planTier": { "type": "string", "enum": ["free", "hobby", "pro", "studio"] },
+        "creditsUsed": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planTier", "creditsUsed", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user studio profile and settings document."
+    },
+    "/users/{userId}/stencils/{stencilId}": {
+      "schema": { "$ref": "#/entities/StencilRecord" },
+      "description": "User-owned stencil metadata."
+    },
+    "/users/{userId}/credit_ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/CreditLedgerEntry" },
+      "description": "Append-only credit ledger entries."
+    },
+    "/users/{userId}/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/ConversionJob" },
+      "description": "Conversion job history and stage timings."
+    },
+    "/users/{userId}/print_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PrintLog" },
+      "description": "Physical print and PDF export audit log."
+    },
+    "/users/{userId}/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/ModerationAppeal" },
+      "description": "Copyright guardrail appeals."
+    },
+    "/users/{userId}/billing_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/BillingTicket" },
+      "description": "30-day money-back refund tickets."
+    }
+  }
+}

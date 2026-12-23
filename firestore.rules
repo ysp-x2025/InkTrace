@@ -1,0 +1,250 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidPlanTier(tier) {
+      return tier in ['free', 'hobby', 'pro', 'studio'];
+    }
+
+    function isValidStyle(style) {
+      return style in ['outline', 'standard', 'hatching'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isValidPlanTier(data.planTier) &&
+             data.units in ['cm', 'in'] &&
+             data.retentionDays is int && data.retentionDays >= 30 && data.retentionDays <= 365 &&
+             data.calibrationFactor is number && data.calibrationFactor >= 0.8 && data.calibrationFactor <= 1.2 &&
+             data.lastCalibratedAtMs is int && data.lastCalibratedAtMs >= 0 &&
+             data.stylusSmoothing is int && data.stylusSmoothing >= 0 && data.stylusSmoothing <= 100 &&
+             data.onboardingDone is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStencil(data) {
+      return data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isValidStyle(data.style) &&
+             data.physicalWidthMm is number && data.physicalWidthMm >= 10 && data.physicalWidthMm <= 1200 &&
+             data.physicalHeightMm is number && data.physicalHeightMm >= 10 && data.physicalHeightMm <= 1200 &&
+             data.dpi is int && data.dpi >= 72 && data.dpi <= 600 &&
+             data.lineThickness is int && data.lineThickness >= 1 && data.lineThickness <= 5 &&
+             data.shadingStrength is int && data.shadingStrength >= 0 && data.shadingStrength <= 100 &&
+             data.hatchDensity is int && data.hatchDensity >= 0 && data.hatchDensity <= 100 &&
+             data.seed is int && data.seed >= 0 &&
+             data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 80 &&
+             data.warpPreset in ['flat', 'forearm', 'full_arm', 'thigh', 'custom'] &&
+             data.warpBend is number && data.warpBend >= -1.0 && data.warpBend <= 1.0 &&
+             data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || data.tags[0] is string) &&
+             data.localFileName is string && data.localFileName.size() >= 1 && data.localFileName.size() <= 200 &&
+             data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+             (!('aiTip' in data) || (data.aiTip is string && data.aiTip.size() <= 500)) &&
+             data.syncVersion is int && data.syncVersion >= 1 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreditEntry(data) {
+      return data.userId == request.auth.uid &&
+             data.entryType in ['grant', 'consume', 'refund'] &&
+             data.amount is int && data.amount >= 1 && data.amount <= 1000 &&
+             data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+             (!('jobId' in data) || (data.jobId is string && data.jobId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidJob(data) {
+      return data.userId == request.auth.uid &&
+             data.status in ['queued', 'processing', 'succeeded', 'failed', 'cancelled'] &&
+             data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 120 &&
+             isValidStyle(data.style) &&
+             data.seed is int && data.seed >= 0 &&
+             data.creditsSpent is int && data.creditsSpent >= 0 && data.creditsSpent <= 10 &&
+             data.durationMs is int && data.durationMs >= 0 &&
+             data.timingsSummary is string && data.timingsSummary.size() <= 500 &&
+             data.modelVersion is string && data.modelVersion.size() >= 1 && data.modelVersion.size() <= 80 &&
+             (!('edgeIoU' in data) || (data.edgeIoU is number && data.edgeIoU >= 0.0 && data.edgeIoU <= 1.0)) &&
+             (!('errorCode' in data) || (data.errorCode is string && data.errorCode.size() <= 80)) &&
+             (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrintLog(data) {
+      return data.userId == request.auth.uid &&
+             data.stencilId is string && data.stencilId.size() >= 1 && data.stencilId.size() <= 128 &&
+             data.printerType in ['inkjet', 'pdf', 'thermal_58mm', 'thermal_80mm'] &&
+             data.dpi is int && data.dpi >= 72 && data.dpi <= 600 &&
+             data.pages is int && data.pages >= 1 && data.pages <= 64 &&
+             data.calibratedScaleFactor is number && data.calibratedScaleFactor >= 0.8 && data.calibratedScaleFactor <= 1.2 &&
+             data.inverted is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppeal(data) {
+      return data.userId == request.auth.uid &&
+             data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 120 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 600 &&
+             data.status in ['pending', 'reviewed', 'approved', 'rejected'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBillingTicket(data) {
+      return data.userId == request.auth.uid &&
+             isValidPlanTier(data.planTier) &&
+             data.creditsUsed is int && data.creditsUsed >= 0 && data.creditsUsed < 5 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 600 &&
+             data.status in ['pending', 'approved', 'denied'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'planTier', 'units', 'retentionDays', 'calibrationFactor', 'lastCalibratedAtMs', 'stylusSmoothing', 'onboardingDone', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'planTier', 'units', 'retentionDays', 'calibrationFactor', 'lastCalibratedAtMs', 'stylusSmoothing', 'onboardingDone', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'planTier', 'units', 'retentionDays', 'calibrationFactor', 'lastCalibratedAtMs', 'stylusSmoothing', 'onboardingDone', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /stencils/{stencilId} {
+        allow get: if isOwner(userId) && isValidId(stencilId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(stencilId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'style', 'physicalWidthMm', 'physicalHeightMm', 'dpi', 'lineThickness', 'shadingStrength', 'hatchDensity', 'seed', 'modelVersion', 'warpPreset', 'warpBend', 'tags', 'localFileName', 'sourceFileName', 'syncVersion', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'style', 'physicalWidthMm', 'physicalHeightMm', 'dpi', 'lineThickness', 'shadingStrength', 'hatchDensity', 'seed', 'modelVersion', 'warpPreset', 'warpBend', 'tags', 'localFileName', 'sourceFileName', 'aiTip', 'syncVersion', 'createdAt', 'updatedAt']) &&
+                         isValidStencil(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(stencilId) &&
+                         isValidStencil(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'style', 'physicalWidthMm', 'physicalHeightMm', 'dpi', 'lineThickness', 'shadingStrength', 'hatchDensity', 'warpPreset', 'warpBend', 'tags', 'localFileName', 'aiTip', 'syncVersion', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(stencilId);
+      }
+
+      match /credit_ledger/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        // Append-only ledger: clients may append entries with valid schema & idempotency key; never update or delete
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll(['userId', 'entryType', 'amount', 'idempotencyKey', 'reason', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'entryType', 'amount', 'idempotencyKey', 'reason', 'jobId', 'createdAt']) &&
+                         isValidCreditEntry(incoming());
+
+        allow update, delete: if false;
+      }
+
+      match /jobs/{jobId} {
+        allow get: if isOwner(userId) && isValidId(jobId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(jobId) &&
+                         incoming().keys().hasAll(['userId', 'status', 'stage', 'style', 'seed', 'creditsSpent', 'durationMs', 'timingsSummary', 'modelVersion', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'status', 'stage', 'style', 'seed', 'creditsSpent', 'durationMs', 'timingsSummary', 'modelVersion', 'edgeIoU', 'errorCode', 'errorMessage', 'createdAt', 'updatedAt']) &&
+                         isValidJob(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(jobId) &&
+                         isValidJob(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         !(existing().status in ['succeeded', 'failed', 'cancelled']) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stage', 'durationMs', 'timingsSummary', 'edgeIoU', 'errorCode', 'errorMessage', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(jobId);
+      }
+
+      match /print_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll(['userId', 'stencilId', 'printerType', 'dpi', 'pages', 'calibratedScaleFactor', 'inverted', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'stencilId', 'printerType', 'dpi', 'pages', 'calibratedScaleFactor', 'inverted', 'createdAt']) &&
+                         isValidPrintLog(incoming());
+
+        allow update, delete: if false;
+      }
+
+      match /appeals/{appealId} {
+        allow get: if isOwner(userId) && isValidId(appealId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(appealId) &&
+                         incoming().keys().hasAll(['userId', 'sourceLabel', 'reason', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sourceLabel', 'reason', 'status', 'createdAt']) &&
+                         incoming().status == 'pending' &&
+                         isValidAppeal(incoming());
+
+        allow update, delete: if false;
+      }
+
+      match /billing_tickets/{ticketId} {
+        allow get: if isOwner(userId) && isValidId(ticketId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ticketId) &&
+                         incoming().keys().hasAll(['userId', 'planTier', 'creditsUsed', 'reason', 'status', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'planTier', 'creditsUsed', 'reason', 'status', 'createdAt']) &&
+                         incoming().status == 'pending' &&
+                         isValidBillingTicket(incoming());
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

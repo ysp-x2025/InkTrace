@@ -1,0 +1,190 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "APK build type to generate"
+        required: true
+        type: choice
+        default: "both"
+        options:
+          - debug
+          - release
+          - both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+
+      - name: Ensure gradlew is executable
+        run: chmod +x ./gradlew
+
+      - name: Inject app secrets into .env
+        env:
+          PINTEREST_ACCESS_TOKEN: ${{ secrets.PINTEREST_ACCESS_TOKEN }}
+        run: |
+          : > .env
+          if [ -n "$PINTEREST_ACCESS_TOKEN" ]; then
+            printf 'PINTEREST_ACCESS_TOKEN=%s\n' "$PINTEREST_ACCESS_TOKEN" >> .env
+            echo "Configured PINTEREST_ACCESS_TOKEN in .env (value hidden)."
+          else
+            echo "::warning::PINTEREST_ACCESS_TOKEN secret is not set. Pinterest search will prompt for configuration."
+          fi
+
+      - name: Restore google-services.json if provided via Secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Wrote app/google-services.json from GitHub Secret."
+          elif [ -f "app/google-services.json" ]; then
+            echo "Using existing app/google-services.json from repository."
+          else
+            echo "::warning::app/google-services.json is missing. Add GOOGLE_SERVICES_JSON secret if Firebase features are required."
+          fi
+
+      - name: Prepare debug keystore
+        run: |
+          if [ -f "debug.keystore.base64" ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Decoded debug.keystore from debug.keystore.base64."
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated temporary debug.keystore."
+          fi
+
+      - name: Determine build targets
+        id: targets
+        env:
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          REQUESTED="${INPUT_BUILD_TYPE:-both}"
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            REQUESTED="both"
+          fi
+
+          BUILD_DEBUG="false"
+          BUILD_RELEASE="false"
+
+          if [ "$REQUESTED" = "debug" ] || [ "$REQUESTED" = "both" ]; then
+            BUILD_DEBUG="true"
+          fi
+
+          if [ "$REQUESTED" = "release" ] || [ "$REQUESTED" = "both" ]; then
+            if [ "$HAS_KEYSTORE" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
+              BUILD_RELEASE="true"
+            elif [ "$REQUESTED" = "release" ]; then
+              echo "::error::Release build requires KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD secrets."
+              exit 1
+            else
+              echo "::notice::Release signing secrets not configured yet — building Debug APK only."
+            fi
+          fi
+
+          echo "debug=$BUILD_DEBUG" >> "$GITHUB_OUTPUT"
+          echo "release=$BUILD_RELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Build Debug APK
+        if: steps.targets.outputs.debug == 'true'
+        run: |
+          ./gradlew :app:assembleDebug --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/InkTrace-debug.apk
+
+      - name: Build Release APK
+        if: steps.targets.outputs.release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+          export KEYSTORE_PATH="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          ./gradlew :app:assembleRelease --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/InkTrace-release.apk
+
+      - name: Upload Debug APK artifact
+        if: steps.targets.outputs.debug == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: InkTrace-debug-apk
+          path: dist/InkTrace-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Release APK artifact
+        if: steps.targets.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: InkTrace-release-apk
+          path: dist/InkTrace-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
+
+      - name: Clean up temporary secrets and keystores
+        if: always()
+        run: |
+          rm -f .env my-upload-key.jks debug.keystore
